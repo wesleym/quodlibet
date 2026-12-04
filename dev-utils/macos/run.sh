@@ -47,6 +47,19 @@ if [ -n "${XDG_DATA_DIRS:-}" ] && command -v brew >/dev/null 2>&1; then
     esac
 fi
 
+# Typelibs may reference libraries by bare name (e.g. Homebrew's do), which
+# only resolve if the interpreter's rpaths cover them. Otherwise GI fails with
+# an opaque AssertionError, so check up front and explain.
+if ! GI_ERROR=$("$PYTHON_SRC" -c "import gi; gi.require_version('GLib', '2.0'); from gi.repository import GLib" 2>&1); then
+    echo "$GI_ERROR" | tail -n 3 >&2
+    echo "error: PyGObject can't load GLib with $("$PYTHON_SRC" -c 'import sys; print(sys.base_prefix)')" >&2
+    if command -v brew >/dev/null 2>&1; then
+        echo "hint: with Homebrew, create the venv using Homebrew's Python, e.g." >&2
+        echo "      poetry env use \"\$(brew --prefix)/bin/python3.X\"  (or: uv sync --python ...)" >&2
+    fi
+    exit 1
+fi
+
 PYTHON_VERSION=$("$PYTHON_SRC" -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
 export PYTHONPATH="$REPO/.venv/lib/python${PYTHON_VERSION}/site-packages${PYTHONPATH:+:$PYTHONPATH}"
 
