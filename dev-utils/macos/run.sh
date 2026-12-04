@@ -22,11 +22,29 @@ if [ ! -f "$PYTHON_SRC" ]; then
     exit 1
 fi
 
+# Framework builds (e.g. Homebrew's Python) ship bin/python as a stub that
+# re-execs Resources/Python.app, which would replace our bundle identity with
+# org.python.python. Copy the real interpreter binary in that case.
+PYTHON_REAL=$("$PYTHON_SRC" -c "import os, sys; p = os.path.join(sys.base_prefix, 'Resources/Python.app/Contents/MacOS/Python'); print(p if os.path.exists(p) else '')")
+PYTHON_REAL="${PYTHON_REAL:-$PYTHON_SRC}"
+
 # Copy the venv Python into the .app so _NSGetExecutablePath returns a path
 # inside the bundle. Symlinks don't work (macOS resolves them). Hard links
 # don't work across filesystems, so copy and skip if already up to date.
-if [ ! -f "$LAUNCHER" ] || [ "$PYTHON_SRC" -nt "$LAUNCHER" ]; then
-    cp -f "$PYTHON_SRC" "$LAUNCHER"
+if [ ! -f "$LAUNCHER" ] || ! cmp -s "$PYTHON_REAL" "$LAUNCHER"; then
+    cp -f "$PYTHON_REAL" "$LAUNCHER"
+fi
+
+# Some terminals (e.g. Ghostty) set XDG_DATA_DIRS without Homebrew's share
+# dir, hiding its hicolor icon theme and GSettings schemas from GTK. Append
+# rather than prepend so other environments (e.g. a Nix shell) keep priority;
+# if it's unset, Homebrew's GLib already includes its own share dir.
+if [ -n "${XDG_DATA_DIRS:-}" ] && command -v brew >/dev/null 2>&1; then
+    BREW_SHARE="$(brew --prefix)/share"
+    case ":$XDG_DATA_DIRS:" in
+    *":$BREW_SHARE:"*) ;;
+    *) export XDG_DATA_DIRS="$XDG_DATA_DIRS:$BREW_SHARE" ;;
+    esac
 fi
 
 PYTHON_VERSION=$("$PYTHON_SRC" -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
