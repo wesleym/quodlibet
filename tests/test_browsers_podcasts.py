@@ -38,7 +38,7 @@ class TAddFeedDialog(TestCase):
 
     def test_add_feed_takes_uri(self):
         parent = Gtk.Window()
-        ret = AddFeedDialog(parent).run(text=TEST_URL, test=True)
+        ret = AddFeedDialog(parent).run(text=TEST_URL, clipboard=False, test=True)
         self.assertEqual(ret.uri, TEST_URL)
 
     def tearDown(self):
