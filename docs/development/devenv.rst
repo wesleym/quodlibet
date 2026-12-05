@@ -68,12 +68,35 @@ Now clone the Git repository and start Quod Libet::
 |macosx-logo| MacOS
 -------------------
 
-Install the native dependencies via Homebrew, then use Poetry for Python packages::
+Install the native dependencies via Homebrew, then use Poetry for Python packages.
+The virtualenv must use Homebrew's Python: Homebrew's GObject typelibs refer to
+libraries by bare name, which only resolve from Homebrew's interpreter (with
+others, importing GLib fails with an ``AssertionError``)::
 
-    $ brew install cairo dbus gst-libav gst-plugins-bad gst-plugins-good gst-plugins-ugly \
-        gstreamer gtk-mac-integration gtk+3 libsoup pkg-config pygobject3
+    $ brew install cairo dbus gstreamer gtk-mac-integration gtk+3 libsoup \
+        pkg-config python@3.13
+    $ poetry config virtualenvs.in-project true
+    $ poetry env use "$(brew --prefix)/bin/python3.13"
     $ poetry install
-    $ poetry run pip install pyobjc
+
+Then start Quod Libet with::
+
+    $ ./dev-utils/macos/run.sh
+
+This runs it as a ``QuodLibetDev.app`` bundle, so media keys and Now Playing
+work. It expects the virtualenv in ``.venv``, hence ``virtualenvs.in-project``.
+
+To run the tests::
+
+    $ poetry run pytest tests -m "not network"
+
+Homebrew's GStreamer doesn't include the WavPack and game-music-emu plugins, so
+``TGStreamerCodecs::test_decode_all`` fails and those formats won't play.
+
+Alternatively, the `Nix Flake`_ above also works on macOS and is what CI uses.
+Under it, use ``run.sh`` the same way. If you switch between Nix and Homebrew,
+delete ``~/.cache/quodlibet/gst-registry-darwin-64.bin`` first, as the tests
+reuse GStreamer's plugin registry from whichever setup last wrote it.
 
 .. |quodlibet.modules ref| replace:: ``quodlibet.modules`` moduleset file
 .. _quodlibet.modules ref: https://github.com/quodlibet/quodlibet/tree/main/dev-utils/osx_bundle/modulesets/quodlibet.modules
