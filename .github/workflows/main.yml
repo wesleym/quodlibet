@@ -117,6 +117,39 @@ jobs:
       - name: Run tests
         run: nix develop -c poetry run pytest tests
 
+  # The documented macOS setup (docs/development/devenv.rst). Homebrew isn't
+  # pinned, so an upstream formula update can break this job.
+  macos-homebrew:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Dependencies
+        run: |
+          brew install cairo dbus gstreamer gtk-mac-integration gtk+3 libsoup \
+            pkg-config python@3.13
+          pipx install "poetry==2.2.1"
+
+      # Homebrew's typelibs reference libraries by bare name, which only
+      # resolve from Homebrew's Python, so the venv must use it.
+      - name: Install project virtualenv
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry env use "$(brew --prefix)/bin/python3.13"
+          poetry install
+
+      - name: Check run.sh
+        run: ./dev-utils/macos/run.sh --version
+
+      # Homebrew's GStreamer lacks the WavPack and game-music-emu plugins.
+      - name: Run tests
+        run: >-
+          poetry run pytest tests -m "not network"
+          --deselect tests/test_player_gst.py::TGStreamerCodecs::test_decode_all
+
   ubuntu:
     runs-on: ubuntu-24.04
     name: ubuntu-24.04
