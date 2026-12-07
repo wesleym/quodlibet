@@ -85,10 +85,21 @@ class ApiCoverSourcePlugin(CoverSourcePlugin, HTTPDownloadMixin):
         if not self.url:
             return self.emit("search-complete", [])
         msg = Soup.Message.new("GET", self.url)
-        download_json(msg, self.cancellable, self._handle_search_response, None)
+        download_json(
+            msg,
+            self.cancellable,
+            self._handle_search_response,
+            None,
+            failure_callback=self._handle_search_failure,
+        )
         return None
 
     def _handle_search_response(self, message, json_dict, data=None):
+        self.emit("search-complete", [])
+
+    def _handle_search_failure(self, request, exception, data=None):
+        # search-complete must be emitted whatever the outcome
+        print_w(f"{type(self).__name__} search failed: {exception}")
         self.emit("search-complete", [])
 
     def fetch_cover(self):

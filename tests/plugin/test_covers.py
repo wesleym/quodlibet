@@ -15,7 +15,10 @@ FORMAT_HEADERS = (b"\x89PNG", b"\xff\xd8\xff", b"GIF")
 gi.require_version("Soup", "3.0")
 from gi.repository import Gtk
 
+from collections.abc import Generator
 from dataclasses import dataclass, field
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from time import time, sleep
 from typing import Any
 
@@ -90,7 +93,7 @@ def test_live_cover_download(plugin_class_name):
         # For debugging
         results.covers = error
         results.success = False
-        assert source == plugin_class_name
+        assert source.PLUGIN_ID == plugin_class_name
         assert isinstance(log, bool)
 
     plugin_cls = plugins[plugin_class_name].cls
@@ -165,3 +168,43 @@ def test_live_cover_failure(plugin_class_name):
         plugin.disconnect(sig)
         plugin.disconnect(sig2)
         plugin.disconnect(sig3)
+
+
+class ForbiddenHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:
+        self.send_response(403)
+        self.end_headers()
+
+    def log_message(self, *args) -> None:
+        pass
+
+
+@pytest.fixture
+def forbidden_server() -> Generator[HTTPServer, None, None]:
+    server = HTTPServer(("localhost", 0), ForbiddenHandler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.shutdown()
+
+
+@pytest.mark.parametrize("plugin_class_name", ["lastfm-cover", "discogs-cover"])
+def test_cover_search_http_error(forbidden_server, plugin_class_name):
+    host, port = forbidden_server.server_address
+    base_cls = plugins[plugin_class_name].cls
+
+    class ForbiddenSource(base_cls):
+        url = f"http://{host}:{port:d}/"
+
+    searches = []
+    failures = []
+    plugin = ForbiddenSource(A_SONG)
+    plugin.connect("search-complete", lambda source, data: searches.append(data))
+    plugin.connect("fetch-failure", lambda source, error, log: failures.append(error))
+    plugin.fetch_cover()
+
+    start = time()
+    while time() - start < 5 and not failures:
+        Gtk.main_iteration_do(False)
+
+    assert searches == [[]], "Search didn't complete with no results"
+    assert failures, "No fetch-failure on HTTP error"
