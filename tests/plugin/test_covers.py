@@ -35,7 +35,10 @@ A_SONG = AudioFile({"album": AN_ALBUM, "artist": AN_ARTIST})
 AN_MBID = "82a4adf2-008b-3236-bb7a-bd93d7ed9677"
 
 
-def delay_rerun(self, *args):
+def delay_rerun(err, name, test, plugin):
+    # Expected failures (e.g. a source now behind a paywall) aren't blips
+    if test.get_closest_marker("xfail"):
+        return False
     # Try to recover from any network blips
     sleep(5)
     return True
@@ -71,7 +74,17 @@ class Results:
 @pytest.mark.network
 @pytest.mark.flaky(max_runs=3, min_passes=1, rerun_filter=delay_rerun)
 @pytest.mark.parametrize(
-    "plugin_class_name", ["lastfm-cover", "discogs-cover", "musicbrainz-cover"]
+    "plugin_class_name",
+    [
+        pytest.param(
+            "lastfm-cover",
+            # Since December 2026, Last.fm answers 403 "Pro Required"
+            # (error 33) unless the API key's owner has Last.fm Pro.
+            marks=pytest.mark.xfail(reason="Last.fm API now requires Pro"),
+        ),
+        "discogs-cover",
+        "musicbrainz-cover",
+    ],
 )
 def test_live_cover_download(plugin_class_name):
     results = Results()
