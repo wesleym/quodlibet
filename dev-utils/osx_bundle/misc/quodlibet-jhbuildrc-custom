@@ -2,6 +2,7 @@
 # provided ``.jhbuildrc`` file
 
 import os
+import subprocess
 
 checkoutroot = os.path.expanduser("~/jhbuild_checkoutroot")
 prefix = os.path.expanduser("~/jhbuild_prefix")
@@ -22,9 +23,26 @@ os.environ["PKG_CONFIG_PATH"] = prefix + ":/usr/lib"
 
 setup_sdk(target="11.0", sdk_version="native")
 
-os.environ["GTLS_SYSTEM_CA_FILE"] = "/etc/ssl/cert.pem"
+# /etc/ssl/cert.pem lags behind the system keychain (it lacks the root that
+# ftp.osuosl.org, where downloads.xiph.org redirects, chains to), so export the
+# keychain's trusted roots for wget and friends to use instead.
+ca_file = os.path.expanduser("~/system-roots.pem")
+with open(ca_file, "wb") as f:
+    f.write(
+        subprocess.check_output(
+            [
+                "security",
+                "find-certificate",
+                "-a",
+                "-p",
+                "/System/Library/Keychains/SystemRootCertificates.keychain",
+            ]
+        )
+    )
 
-os.environ["SSL_CERT_FILE"] = "/etc/ssl/cert.pem"
+os.environ["GTLS_SYSTEM_CA_FILE"] = ca_file
+
+os.environ["SSL_CERT_FILE"] = ca_file
 
 addpath("DYLD_FALLBACK_LIBRARY_PATH", "/usr/lib")
 

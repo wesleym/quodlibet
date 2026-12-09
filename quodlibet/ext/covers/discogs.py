@@ -82,7 +82,13 @@ class DiscogsCover(ApiCoverSourcePlugin):
             return self.emit("search-complete", [])
         else:
             msg = Soup.Message.new("GET", f"{res_url}?{self.credentials}")
-            download_json(msg, self.cancellable, self._handle_album_data, None)
+            download_json(
+                msg,
+                self.cancellable,
+                self._handle_album_data,
+                None,
+                failure_callback=self._handle_search_failure,
+            )
 
     def _handle_album_data(self, message, json_dict, data=None):
         images = json_dict.get("images", None)
